@@ -48,6 +48,9 @@ body.clean{padding-left:0}
 .dok #ov{display:none}
 @media (orientation:portrait){body.dok:not(.clean){padding-bottom:120px}}
 .docbtn{display:none}.docbtn.on{display:block}
+body.clean,body.clean.dok{padding:0}
+.clean .bar{display:none}
+.clean #stage{width:100%;height:100%;aspect-ratio:auto}
 </style>
 </head>
 <body>
@@ -109,7 +112,10 @@ const [stage,cam,ov,track,panel,text]=['stage','cam','ov','track','panel','text'
 let stream=null,facing='environment',zoom=1;
 let docOpen=false,dz=1,px=0,py=0,pdf=null,page=1,busy=false,pinch=0,start=1,last=null;
 
-const fit=()=>ov.style.transform=`scale(${stage.clientWidth/1920})`;
+const fit=()=>{
+  const W=stage.clientWidth,H=stage.clientHeight,k=Math.min(W/1920,H/1080);
+  ov.style.width=W/k+'px';ov.style.height=H/k+'px';ov.style.transform=`scale(${k})`;
+};
 function moveDoc(){
   const c=$('doc'),W=stage.clientWidth,H=stage.clientHeight,w=c.clientWidth*dz,h=c.clientHeight*dz;
   px=w<=W?(W-w)/2:Math.min(0,Math.max(W-w,px));
@@ -170,13 +176,14 @@ stage.addEventListener('touchmove',e=>{
 });
 
 async function full(){
+  document.body.classList.add('clean');panel.classList.remove('open');
   try{
-    if(document.fullscreenElement)return await document.exitFullscreen();
+    if(document.fullscreenElement)return;
     await document.documentElement.requestFullscreen();
     if(!docOpen)await screen.orientation.lock('landscape');
   }catch(e){}
 }
-stage.onclick=()=>docOpen?null:panel.classList.contains('open')?panel.classList.remove('open'):full();
+stage.onclick=()=>{if(panel.classList.contains('open'))panel.classList.remove('open');else document.body.classList.toggle('clean')};
 document.addEventListener('fullscreenchange',()=>setTimeout(fit,200));
 
 function top1(){dz=1;px=py=0;moveDoc();$('zoomLabel').textContent='1×'}
@@ -216,7 +223,7 @@ async function openDoc(file){
 
 function save(canvas,name){const a=document.createElement('a');a.download=name;a.href=canvas.toDataURL();a.click()}
 async function shot(){
-  const out=document.createElement('canvas');out.width=1920;out.height=1080;
+  const out=document.createElement('canvas');const W=ov.offsetWidth,H=ov.offsetHeight;out.width=W;out.height=H;
   if(docOpen){out.width=stage.clientWidth*2;out.height=stage.clientHeight*2}
   const g=out.getContext('2d');
   if(docOpen){
@@ -225,15 +232,22 @@ async function shot(){
     return save(out,'dokumen.png');
   }
   if(stream&&cam.videoWidth){
-    const s=Math.max(1920/cam.videoWidth,1080/cam.videoHeight)*zoom,w=cam.videoWidth*s,h=cam.videoHeight*s;
-    g.drawImage(cam,(1920-w)/2,(1080-h)/2,w,h);
-  }else{g.fillStyle='#3f7565';g.fillRect(0,0,1920,1080)}
+    const s=Math.max(W/cam.videoWidth,H/cam.videoHeight)*zoom,w=cam.videoWidth*s,h=cam.videoHeight*s;
+    g.drawImage(cam,(W-w)/2,(H-h)/2,w,h);
+  }else{g.fillStyle='#3f7565';g.fillRect(0,0,W,H)}
   const move=getComputedStyle(track).transform;
-  const layer=await html2canvas(ov,{backgroundColor:null,width:1920,height:1080,scale:1,
+  const layer=await html2canvas(ov,{backgroundColor:null,width:W,height:H,scale:1,
     onclone:d=>{d.getElementById('ov').style.transform='none';
       const t=d.getElementById('track');t.style.animation='none';t.style.transform=move}});
   g.drawImage(layer,0,0);save(out,'siaran-masjid.png');
 }
+async function autoCam(){
+  for(let i=0;i<15&&!stream;i++){
+    await startCam();
+    if(!stream)await new Promise(r=>setTimeout(r,2000));
+  }
+}
+autoCam();
 </script>
 </body>
 </html>
