@@ -98,6 +98,17 @@ jobs:
               web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
             }
 
+            @Override public void onWindowFocusChanged(boolean focus) {
+              super.onWindowFocusChanged(focus);
+              if (!focus) return;
+              if (android.os.Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                getWindow().setAttributes(lp);
+              }
+              getWindow().getDecorView().setSystemUiVisibility(5894);
+            }
+
             @Override protected void onActivityResult(int code, int result, Intent data) {
               if (code == 1 && picker != null) {
                 picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
