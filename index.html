@@ -33,7 +33,7 @@ button,.file{background:#17265ae6;color:#fff;border:1px solid #fff4;border-radiu
 aside{touch-action:pan-y;position:fixed;inset:0 auto 0 0;width:min(320px,100%);background:#0c1226f5;padding:56px 16px 16px;overflow:auto;display:none;z-index:4}
 aside.open{display:block}
 aside label{display:block;font-size:11px;margin-top:10px;color:#cbd5e1}
-input:not([type=checkbox]),textarea{width:100%;margin-top:3px;padding:7px;border-radius:6px;border:1px solid #334;background:#000;color:#fff;font:12px Poppins,sans-serif}
+input:not([type=checkbox]),textarea,select{width:100%;margin-top:3px;padding:7px;border-radius:6px;border:1px solid #334;background:#000;color:#fff;font:12px Poppins,sans-serif}
 aside button{margin-top:10px;width:100%}
 .clean .bar{opacity:0}.clean .bar:hover{opacity:1}.clean aside{display:none}
 .bar{top:auto;bottom:10px;left:0;right:0;flex-wrap:wrap;justify-content:center}
@@ -51,6 +51,8 @@ body.clean{padding-left:0}
 body.clean,body.clean.dok{padding:0}
 .clean .bar{display:none}
 .clean #stage{width:100%;height:100%;aspect-ratio:auto}
+body.live,body.live #stage{background:transparent}
+.live video{display:none!important}
 </style>
 </head>
 <body>
@@ -81,6 +83,8 @@ body.clean,body.clean.dok{padding:0}
   <button class="docbtn" onclick="showPage(page-1)">◀ Halaman</button>
   <button class="docbtn" onclick="showPage(page+1)">Halaman ▶</button>
   <button class="docbtn" onclick="closeDoc()">Tutup dokumen</button>
+  <button onclick="goLive()">🔴 Live YouTube</button>
+  <button onclick="mirrorTV()">Live kamera ke TV</button>
   <button onclick="full()">Layar penuh</button>
   <button onclick="panel.classList.toggle('open')">Pengaturan</button>
   <button onclick="document.body.classList.toggle('clean');panel.classList.remove('open')">Preview bersih</button>
@@ -93,6 +97,8 @@ body.clean,body.clean.dok{padding:0}
   <button onclick="toggleCam()" id="camBtn">Aktifkan kamera</button>
   <button onclick="facing=facing=='user'?'environment':'user';if(stream)startCam()">Ganti lensa</button>
   <button onclick="shot()">Simpan screenshot</button>
+  <label>Stream key YouTube<input type="password" id="ytkey" autocomplete="off"></label>
+  <label>Delay live<select id="delay"><option value="">Kualitas 720p (butuh internet stabil)</option><option value="1">Hemat 480p (kurangi delay dan putus-putus)</option></select></label>
   <label>Nama channel<input data-to="name" value="Darussalam Al-Amin"></label>
   <label>Website<input data-to="web" value="www.masjiddarussalam-alamin.web.id"></label>
   <label>Judul siaran<input data-to="title" value="Rangkaian Sholat Jum'at"></label>
@@ -109,7 +115,7 @@ body.clean,body.clean.dok{padding:0}
 <script>
 const $=id=>document.getElementById(id);
 const [stage,cam,ov,track,panel,text]=['stage','cam','ov','track','panel','text'].map($);
-let stream=null,facing='environment',zoom=1;
+let stream=null,facing='environment',zoom=1,seq=0;
 let docOpen=false,dz=1,px=0,py=0,pdf=null,page=1,busy=false,pinch=0,start=1,last=null;
 
 const fit=()=>{
@@ -132,6 +138,7 @@ function setZoom(z){
     px=W-(W-px)*n/dz;py=H-(H-py)*n/dz;dz=n;moveDoc();
   }else{
     zoom=Math.min(4,Math.max(1,z));cam.style.transform=`scale(${zoom})`;
+    if(document.body.classList.contains('live'))Android.zoom(zoom);
   }
   $('zoomLabel').textContent=+(docOpen?dz:zoom).toFixed(2)+'×';
 }
@@ -153,17 +160,33 @@ function upload(f){
 }
 
 function stopCam(){
+  seq++;
   stream?.getTracks().forEach(t=>t.stop());stream=null;
-  cam.style.display='none';$('camBtn').textContent='Aktifkan kamera';
+  cam.srcObject=null;cam.style.display='none';
+  $('camBtn').textContent='Aktifkan kamera';
 }
 async function startCam(){
-  stopCam();
+  stopCam();const id=seq;
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}});
-    cam.srcObject=stream;cam.style.display='block';$('camBtn').textContent='Matikan kamera';
-  }catch(e){$('camBtn').textContent='Kamera tidak bisa diakses, coba lagi'}
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}});
+    if(id!==seq)return s.getTracks().forEach(t=>t.stop());
+    stream=s;cam.srcObject=s;cam.style.display='block';$('camBtn').textContent='Matikan kamera';
+  }catch(e){if(id===seq)$('camBtn').textContent='Kamera tidak bisa diakses, coba lagi'}
 }
 function toggleCam(){stream?stopCam():startCam()}
+
+// Mirror seluruh tampilan siaran ke TV
+function mirrorTV(){
+  panel.classList.remove('open');
+  if(docOpen)closeDoc();
+  if(!stream)startCam();
+  if(window.Android){document.body.classList.add('clean');Android.mirror()}
+  else alert('Di Chrome: menu ⋮ > Transmisikan (Cast), lalu pilih TV. Di HP: aktifkan "Transmisi layar" / "Smart View".');
+}
+// Nyalakan lagi kamera bila terputus saat aplikasi ditinggal
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&stream&&stream.getVideoTracks()[0].readyState=='ended')startCam();
+});
 
 const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 addEventListener('touchstart',e=>{if(e.touches.length==2){pinch=gap(e.touches);start=docOpen?dz:zoom}});
@@ -183,7 +206,7 @@ async function full(){
     if(!docOpen)await screen.orientation.lock('landscape');
   }catch(e){}
 }
-stage.onclick=()=>{if(panel.classList.contains('open'))panel.classList.remove('open');else document.body.classList.toggle('clean')};
+stage.onclick=()=>{if(document.body.classList.contains('live'))return;if(panel.classList.contains('open'))panel.classList.remove('open');else document.body.classList.toggle('clean')};
 document.addEventListener('fullscreenchange',()=>setTimeout(fit,200));
 
 function top1(){dz=1;px=py=0;moveDoc();$('zoomLabel').textContent='1×'}
@@ -248,6 +271,24 @@ async function autoCam(){
   }
 }
 autoCam();
+
+// Live YouTube (dikirim oleh bagian Android)
+try{$('delay').value=localStorage.delay||''}catch(e){}
+$('delay').onchange=e=>{try{localStorage.delay=e.target.value}catch(x){}};
+try{$('ytkey').value=localStorage.ytkey||''}catch(e){}
+$('ytkey').onchange=e=>{try{localStorage.ytkey=e.target.value.trim()}catch(x){}};
+function goLive(){
+  if(!window.Android)return alert('Live YouTube hanya bisa dari aplikasi Android (APK).');
+  const key=$('ytkey').value.trim();
+  if(!key){panel.classList.add('open');$('ytkey').focus();return}
+  if(docOpen)closeDoc();
+  Android.live(key,facing,!!$('delay').value);
+}
+function liveMode(on){
+  panel.classList.remove('open');
+  document.body.classList.toggle('live',on);document.body.classList.toggle('clean',on);
+  if(on)stopCam();else startCam();
+}
 </script>
 </body>
 </html>
