@@ -1,11 +1,9 @@
 package id.alamin.tv;
 
 import android.Manifest;
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Intent;
-import android.content.pm.ActivityInfo;
-import android.content.pm.PackageManager;
+import android.app.*;
+import android.content.*;
+import android.content.res.Configuration;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.*;
@@ -13,77 +11,52 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import androidx.webkit.WebViewAssetLoader;
-import com.pedro.common.ConnectChecker;
-import com.pedro.encoder.input.gl.render.filters.object.ImageObjectFilterRender;
-import com.pedro.encoder.input.sources.video.Camera2Source;
-import com.pedro.library.generic.GenericStream;
+import java.io.*;
+import java.net.*;
+import java.util.Collections;
 
-public class MainActivity extends Activity implements ConnectChecker {
+public class MainActivity extends Activity {
+  private static final int PORT = 8080;
   private ValueCallback<Uri[]> picker;
   private WebView web;
-  private FrameLayout root, box;
-  private SurfaceView preview;
-  private Button stopBtn;
-  private LinearLayout controls;
-  private GenericStream stream;
-  private ImageObjectFilterRender filter;
+  private SharedPreferences pref;
+  private ServerSocket server;
+  private HandlerThread worker;
   private final Handler ui = new Handler(Looper.getMainLooper());
-  private boolean live;
+  private volatile Rect area;
+  private volatile byte[] frame;
+  private volatile int viewers;
+  private volatile boolean alive = true;
 
-  // Gambar overlay web (logo, judul, running text) ke video siaran, 10x per detik
-  private final Runnable overlay = new Runnable() {
-    @Override public void run() {
-      if (filter == null || web.getWidth() == 0) return;
-      Bitmap b = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888);
-      Canvas c = new Canvas(b);
-      c.scale(1280f / web.getWidth(), 720f / web.getHeight());
-      web.draw(c);
-      filter.setImage(b);
-      ui.postDelayed(this, 100);
-    }
-  };
-
-  @Override protected void onCreate(Bundle state) {
-    super.onCreate(state);
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    root = new FrameLayout(this);
-    box = new FrameLayout(this);
-    preview = new SurfaceView(this);
-    preview.setVisibility(View.GONE);
+    pref = getSharedPreferences("mode", 0);
     web = new WebView(this);
-    box.addView(preview, new FrameLayout.LayoutParams(-1, -1));
-    box.addView(web, new FrameLayout.LayoutParams(-1, -1));
-    root.addView(box, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-    // Tombol asli Android: tidak ikut tersiar
-    stopBtn = new Button(this);
-    stopBtn.setText("■ Stop");
-    stopBtn.setAlpha(0.7f);
-    stopBtn.setOnClickListener(v -> askStop());
-    controls = new LinearLayout(this);
-    controls.setVisibility(View.GONE);
-    controls.addView(stopBtn);
-    controls.addView(zoomButton("−", "setZoom(zoom-.25)"));
-    controls.addView(zoomButton("+", "setZoom(zoom+.25)"));
-    root.addView(controls, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
-    setContentView(root);
-
+    setContentView(web);
     web.getSettings().setJavaScriptEnabled(true);
     web.getSettings().setDomStorageEnabled(true);
     web.getSettings().setMediaPlaybackRequiresUserGesture(false);
-    web.addJavascriptInterface(new Object() {
-      @JavascriptInterface public void mirror() {
-        try { startActivity(new Intent("android.settings.CAST_SETTINGS")); }
-        catch (android.content.ActivityNotFoundException e) {
-          startActivity(new Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS));
-        }
-      }
-      @JavascriptInterface public void zoom(float level) {
-        ui.post(() -> cameraZoom(level));
-      }
-      @JavascriptInterface public void live(String key, String facing, boolean light) {
-        ui.post(() -> startLive(key, facing, light));
-      }
-    }, "Android");
+    String mode = pref.getString("mode", "");
+    if (mode.equals("kamera")) camera();
+    else if (mode.equals("layar")) screen();
+    else menu();
+  }
+
+  private void menu() {
+    int type = getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+    String[] items = {"Kamera dan server (HP)", "Layar penerima (TV / Pi)"};
+    if (type == Configuration.UI_MODE_TYPE_TELEVISION) items = new String[]{"Layar penerima (TV / Pi)"};
+    final String[] list = items;
+    new AlertDialog.Builder(this).setTitle("Perangkat ini dipakai sebagai")
+        .setItems(list, (d, i) -> {
+          pref.edit().putString("mode", list[i].startsWith("Kamera") ? "kamera" : "layar").apply();
+          recreate();
+        }).show();
+  }
+
+  // ---------- HP: kamera, overlay, dan server ----------
+  private void camera() {
     final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
     web.setWebViewClient(new WebViewClient() {
@@ -105,110 +78,153 @@ public class MainActivity extends Activity implements ConnectChecker {
         return true;
       }
     });
-    requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 2);
-    web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
-  }
-
-  private Button zoomButton(String text, String js) {
-    Button b = new Button(this);
-    b.setText(text);
-    b.setAlpha(0.7f);
-    b.setOnClickListener(v -> web.evaluateJavascript(js, null));
-    return b;
-  }
-
-  private void cameraZoom(float level) {
-    if (stream != null) ((Camera2Source) stream.getVideoSource()).setZoom(level);
-  }
-
-  private void startLive(String key, String facing, boolean light) {
-    if (live) return;
-    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
-        || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-      requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 2);
-      toast("Izinkan kamera dan mikrofon, lalu coba lagi");
-      return;
-    }
-    live = true;
-    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-    web.evaluateJavascript("liveMode(true)", null);
-    web.setBackgroundColor(Color.TRANSPARENT);
-    web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-    preview.setVisibility(View.VISIBLE);
-    controls.setVisibility(View.VISIBLE);
-    // Tunggu layar berputar dan kamera web dilepas
-    ui.postDelayed(() -> {
-      int w = root.getWidth(), h = root.getHeight();
-      int bw = Math.min(w, h * 16 / 9);
-      box.setLayoutParams(new FrameLayout.LayoutParams(bw, bw * 9 / 16, Gravity.CENTER));
-    }, 700);
-    ui.postDelayed(() -> {
-      if (!live) return;
-      try {
-        stream = new GenericStream(this, this);
-        if (!stream.prepareVideo(light ? 854 : 1280, light ? 480 : 720, light ? 1200000 : 2500000, 30, 2, 0)
-            || !stream.prepareAudio(44100, true, 128000)) throw new IllegalStateException("encoder tidak didukung");
-        stream.startPreview(preview.getHolder().getSurface(), preview.getWidth(), preview.getHeight());
-        if (facing.equals("user")) ((Camera2Source) stream.getVideoSource()).switchCamera();
-        filter = new ImageObjectFilterRender();
-        stream.getGlInterface().addFilter(filter);
-        filter.setScale(100f, 100f);
-        filter.setPosition(0f, 0f);
-        ui.post(overlay);
-        stream.startStream("rtmps://a.rtmps.youtube.com/live2/" + key);
-        web.evaluateJavascript("setZoom(zoom)", null);
-        toast("Menghubungkan ke YouTube...");
-      } catch (Exception e) {
-        stopLive();
-        toast("Live gagal: " + e.getMessage());
+    web.addJavascriptInterface(new Object() {
+      @JavascriptInterface public void rect(float x, float y, float w, float h) {
+        area = new Rect((int) x, (int) y, (int) (x + w), (int) (y + h));
       }
-    }, 1500);
+    }, "Siaran");
+    requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
+    web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    worker = new HandlerThread("frame");
+    worker.start();
+    new Thread(this::serve).start();
+    ui.postDelayed(this::capture, 1000);
+    new AlertDialog.Builder(this).setTitle("Alamat siaran")
+        .setMessage("Di TV / Pi masukkan: " + address() + "\n\nAtau buka di browser: http://" + address() + ":" + PORT)
+        .setPositiveButton("OK", null)
+        .setNeutralButton("Ganti mode", (d, i) -> menu()).show();
   }
 
-  private void stopLive() {
-    if (!live) return;
-    live = false;
-    ui.removeCallbacksAndMessages(null);
-    filter = null;
-    if (stream != null) {
-      if (stream.isStreaming()) stream.stopStream();
-      if (stream.isOnPreview()) stream.stopPreview();
-      stream.release();
-      stream = null;
+  // Salin area siaran di layar HP menjadi JPEG (sekitar 12 gambar per detik)
+  private void capture() {
+    if (!alive) return;
+    Rect r = area;
+    if (viewers == 0 || r == null || r.width() < 2 || r.height() < 2) { ui.postDelayed(this::capture, 300); return; }
+    int w = Math.min(1280, r.width()), h = Math.max(1, w * r.height() / r.width());
+    Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+    try {
+      PixelCopy.request(getWindow(), r, bmp, result -> {
+        if (result == PixelCopy.SUCCESS) {
+          ByteArrayOutputStream out = new ByteArrayOutputStream();
+          bmp.compress(Bitmap.CompressFormat.JPEG, 70, out);
+          frame = out.toByteArray();
+        }
+        bmp.recycle();
+        ui.postDelayed(this::capture, 60);
+      }, new Handler(worker.getLooper()));
+    } catch (IllegalArgumentException e) { ui.postDelayed(this::capture, 500); }
+  }
+
+  private void serve() {
+    try {
+      server = new ServerSocket();
+      server.setReuseAddress(true);
+      server.bind(new InetSocketAddress(PORT));
+      while (alive) {
+        Socket s = server.accept();
+        new Thread(() -> client(s)).start();
+      }
+    } catch (IOException e) {
+      if (alive) ui.post(() -> Toast.makeText(this, "Server gagal dibuka", Toast.LENGTH_LONG).show());
     }
-    preview.setVisibility(View.GONE);
-    controls.setVisibility(View.GONE);
-    box.setLayoutParams(new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-    web.setLayerType(View.LAYER_TYPE_NONE, null);
-    web.setBackgroundColor(Color.BLACK);
-    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-    web.evaluateJavascript("liveMode(false)", null);
   }
 
-  private void askStop() {
-    new AlertDialog.Builder(this).setMessage("Akhiri siaran langsung?")
-        .setPositiveButton("Akhiri", (d, i) -> stopLive())
+  private void client(Socket s) {
+    try (Socket c = s) {
+      BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream()));
+      String first = in.readLine();
+      String line = first;
+      while (line != null && !line.isEmpty()) line = in.readLine();
+      if (first == null) return;
+      OutputStream out = c.getOutputStream();
+      if (first.startsWith("GET /stream")) stream(out);
+      else {
+        String page = "<meta name=viewport content='width=device-width'><body style='margin:0;background:#000'>"
+            + "<img src=/stream style='width:100vw;height:100vh;object-fit:contain'>"
+            + "<script>let lost=0;setInterval(()=>fetch('/ping',{signal:AbortSignal.timeout(2500)})"
+            + ".then(()=>{if(lost)location.reload()}).catch(()=>lost=1),3000)</script>";
+        out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n" + page).getBytes("UTF-8"));
+      }
+    } catch (IOException e) { /* penonton terputus */ }
+  }
+
+  private void stream(OutputStream out) throws IOException {
+    synchronized (this) { viewers++; }
+    try {
+      out.write("HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nContent-Type: multipart/x-mixed-replace; boundary=f\r\n\r\n".getBytes());
+      byte[] last = null;
+      long sent = 0;
+      while (alive) {
+        byte[] now = frame;
+        // kirim ulang gambar diam tiap detik agar koneksi putus terdeteksi
+        if (now != null && (now != last || System.currentTimeMillis() - sent > 1000)) {
+          out.write(("--f\r\nContent-Type: image/jpeg\r\nContent-Length: " + now.length + "\r\n\r\n").getBytes());
+          out.write(now);
+          out.write("\r\n".getBytes());
+          out.flush();
+          last = now;
+          sent = System.currentTimeMillis();
+        }
+        SystemClock.sleep(20);
+      }
+    } finally { synchronized (this) { viewers--; } }
+  }
+
+  private String address() {
+    String found = null;
+    try {
+      for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
+        for (InetAddress a : Collections.list(n.getInetAddresses()))
+          if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+            if (n.getName().startsWith("wlan") || n.getName().startsWith("ap")) return a.getHostAddress();
+            found = a.getHostAddress();
+          }
+    } catch (SocketException e) { /* tidak ada jaringan */ }
+    return found != null ? found : "(Wi-Fi belum tersambung)";
+  }
+
+  // ---------- TV / Pi: hanya menampilkan ----------
+  private void screen() {
+    web.setWebViewClient(new WebViewClient() {
+      @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+        if (r.isForMainFrame()) {
+          Toast.makeText(MainActivity.this, "Mencari HP... tekan Back untuk ganti alamat", Toast.LENGTH_SHORT).show();
+          ui.postDelayed(() -> { if (alive) v.loadUrl(r.getUrl().toString()); }, 3000);
+        }
+      }
+    });
+    String ip = pref.getString("ip", "");
+    if (ip.isEmpty()) ask(); else web.loadUrl("http://" + ip + ":" + PORT + "/");
+  }
+
+  private void ask() {
+    EditText field = new EditText(this);
+    field.setSingleLine();
+    field.setHint("contoh: 192.168.1.10");
+    field.setText(pref.getString("ip", ""));
+    new AlertDialog.Builder(this).setTitle("Alamat IP HP").setView(field)
+        .setPositiveButton("Sambungkan", (d, i) -> {
+          pref.edit().putString("ip", field.getText().toString().trim()).apply();
+          recreate();
+        })
+        .setNeutralButton("Ganti mode", (d, i) -> menu()).show();
+  }
+
+  @Override public void onBackPressed() {
+    if (pref.getString("mode", "").equals("layar")) ask();
+    else new AlertDialog.Builder(this).setTitle("Alamat siaran: " + address())
+        .setPositiveButton("Keluar", (d, i) -> finish())
+        .setNeutralButton("Ganti mode", (d, i) -> menu())
         .setNegativeButton("Batal", null).show();
   }
 
-  private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
-
-  @Override public void onConnectionStarted(String url) {}
-  @Override public void onConnectionSuccess() { runOnUiThread(() -> toast("Terhubung. Cek YouTube Studio")); }
-  @Override public void onConnectionFailed(String reason) {
-    runOnUiThread(() -> { stopLive(); toast("Sambungan gagal: " + reason); });
-  }
-  @Override public void onDisconnect() {}
-  @Override public void onAuthError() { runOnUiThread(() -> { stopLive(); toast("Stream key ditolak"); }); }
-  @Override public void onAuthSuccess() {}
-
-  @Override public void onBackPressed() {
-    if (live) askStop(); else super.onBackPressed();
-  }
-
-  @Override protected void onStop() {
-    stopLive();
-    super.onStop();
+  @Override protected void onDestroy() {
+    alive = false;
+    ui.removeCallbacksAndMessages(null);
+    try { if (server != null) server.close(); } catch (IOException e) { /* sudah tertutup */ }
+    if (worker != null) worker.quitSafely();
+    web.destroy();
+    super.onDestroy();
   }
 
   @Override public void onWindowFocusChanged(boolean focus) {
