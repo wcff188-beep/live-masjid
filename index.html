@@ -33,7 +33,7 @@ button,.file{background:#17265ae6;color:#fff;border:1px solid #fff4;border-radiu
 aside{touch-action:pan-y;position:fixed;inset:0 auto 0 0;width:min(320px,100%);background:#0c1226f5;padding:56px 16px 16px;overflow:auto;display:none;z-index:4}
 aside.open{display:block}
 aside label{display:block;font-size:11px;margin-top:10px;color:#cbd5e1}
-input:not([type=checkbox]),textarea,select{width:100%;margin-top:3px;padding:7px;border-radius:6px;border:1px solid #334;background:#000;color:#fff;font:12px Poppins,sans-serif}
+input:not([type=checkbox]),textarea{width:100%;margin-top:3px;padding:7px;border-radius:6px;border:1px solid #334;background:#000;color:#fff;font:12px Poppins,sans-serif}
 aside button{margin-top:10px;width:100%}
 .clean .bar{opacity:0}.clean .bar:hover{opacity:1}.clean aside{display:none}
 .bar{top:auto;bottom:10px;left:0;right:0;flex-wrap:wrap;justify-content:center}
@@ -51,8 +51,60 @@ body.clean{padding-left:0}
 body.clean,body.clean.dok{padding:0}
 .clean .bar{display:none}
 .clean #stage{width:100%;height:100%;aspect-ratio:auto}
-body.live,body.live #stage{background:transparent}
-.live video{display:none!important}
+body:not(.clean):not(.dok) #ov .mv{pointer-events:auto;cursor:move;user-select:none;-webkit-user-select:none}
+#ov .mv img{-webkit-user-drag:none}
+body:not(.clean) #ov .sel{outline:4px dashed #ffd54a;outline-offset:4px}
+#ov>.item{left:0;right:0;top:0;bottom:0;margin:auto;width:max-content;height:max-content;z-index:3}
+.item img{display:block;height:auto}
+.item.tx{font:700 48px/1.4 Poppins,sans-serif;white-space:pre;text-align:center;padding:4px 24px}
+#tools{position:fixed;top:8px;left:50%;transform:translateX(-50%);display:none;gap:4px;z-index:6;width:max-content;max-width:100%}
+#tools.on{display:flex}
+#tools button{padding:10px}
+body.clean #tools{display:none}
+#editor:empty{display:none}
+#editor{border:1px solid #ffd54a;border-radius:8px;padding:8px;margin-top:10px}
+#list div{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:4px}
+#list span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+aside #list button{width:auto;margin:0}
+
+:root{--bg:#15161a;--card:#202228;--line:#31343c;--mut:#9aa0ab;--acc:#3ecf8e}
+.bar,#tools,aside{background:var(--bg);color:#fff}
+.bar button,.bar .file{background:none;border:0;border-radius:10px;padding:6px 4px;font:500 10px Poppins,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:56px;text-align:center}
+.bar button:active,.bar .file:active{background:var(--card)}
+.bar svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bar .docbtn{display:none}.bar .docbtn.on{display:flex}
+aside{inset:0 0 0 auto;width:min(340px,100%);padding:0 14px 24px;border-left:1px solid var(--line)}
+.tabs{position:sticky;top:0;background:var(--bg);display:flex;border-bottom:1px solid var(--line);z-index:2;margin:0 -14px 6px}
+aside .tabs button{margin:0;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:14px 4px;color:var(--mut)}
+aside .tabs button.on{color:#fff;border-color:var(--acc)}
+.tab{display:none}.tab.on{display:block}
+aside button{background:var(--card);border:1px solid var(--line);padding:11px}
+aside input:not([type=checkbox]),aside textarea{background:var(--card);border-color:var(--line);padding:10px}
+aside input[type=range]{padding:0;accent-color:var(--acc)}
+aside input[type=color]{height:40px;padding:4px}
+.add{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.add>*{margin:10px 0 0!important;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 6px;font:600 12px Poppins,sans-serif;color:#fff!important;cursor:pointer}
+#list div{background:var(--card);border-radius:10px;padding:8px 10px;margin-top:6px}
+#list span{cursor:pointer;padding:6px 0}
+aside #list button{padding:6px 10px;font-size:11px}
+#list input{appearance:none;width:36px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none;cursor:pointer}
+#list input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff}
+#list input:checked{background:var(--acc)}#list input:checked::after{left:18px}
+#tools{border:1px solid var(--line);border-radius:12px;padding:4px}
+#tools button{background:none;border:0}
+#editor{border-color:var(--acc)}
+body:not(.clean) #ov .sel{outline-color:var(--acc)}
+@media (orientation:landscape){
+body{padding-left:72px}.bar{width:72px;justify-content:safe center}
+body:has(aside.open):not(.clean){padding-right:340px}
+body:has(aside.open) #tools{left:calc(50% - 134px)}
+}
+@media (orientation:portrait){
+.bar{flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;gap:2px;padding:4px;bottom:0}
+.bar button,.bar .file{min-width:48px;height:52px;flex:none}
+aside{inset:auto 0 60px 0;width:100%;height:54vh;border-left:0;border-radius:16px 16px 0 0}
+body:has(aside.open):not(.clean){place-items:start center}
+}
 </style>
 </head>
 <body>
@@ -83,8 +135,6 @@ body.live,body.live #stage{background:transparent}
   <button class="docbtn" onclick="showPage(page-1)">◀ Halaman</button>
   <button class="docbtn" onclick="showPage(page+1)">Halaman ▶</button>
   <button class="docbtn" onclick="closeDoc()">Tutup dokumen</button>
-  <button onclick="goLive()">🔴 Live YouTube</button>
-  <button onclick="mirrorTV()">Live kamera ke TV</button>
   <button onclick="full()">Layar penuh</button>
   <button onclick="panel.classList.toggle('open')">Pengaturan</button>
   <button onclick="document.body.classList.toggle('clean');panel.classList.remove('open')">Preview bersih</button>
@@ -93,29 +143,51 @@ body.live,body.live #stage{background:transparent}
   <button onclick="setZoom(zoom+.25)" aria-label="Perbesar">+</button>
 </div>
 
+<div id="tools">
+  <button id="tMin" aria-label="Kecilkan">−</button>
+  <button id="tPlus" aria-label="Besarkan">+</button>
+  <button id="tEdit">Edit</button>
+  <button id="tFront">Ke depan</button>
+  <button id="tReset">Reset</button>
+  <button id="tDel">Hapus</button>
+</div>
+
 <aside id="panel">
-  <button onclick="toggleCam()" id="camBtn">Aktifkan kamera</button>
-  <button onclick="facing=facing=='user'?'environment':'user';if(stream)startCam()">Ganti lensa</button>
-  <button onclick="shot()">Simpan screenshot</button>
-  <label>Stream key YouTube<input type="password" id="ytkey" autocomplete="off"></label>
-  <label>Delay live<select id="delay"><option value="">Kualitas 720p (butuh internet stabil)</option><option value="1">Hemat 480p (kurangi delay dan putus-putus)</option></select></label>
-  <label>Nama channel<input data-to="name" value="Darussalam Al-Amin"></label>
-  <label>Website<input data-to="web" value="www.masjiddarussalam-alamin.web.id"></label>
-  <label>Judul siaran<input data-to="title" value="Rangkaian Sholat Jum'at"></label>
-  <label>Sosial media<input data-to="handle" value="@akunmasjid"></label>
-  <label>Running text<textarea id="text" rows="4">INFAQ &amp; SHODAQOH DAPAT DISALURKAN MELALUI REKENING [NAMA BANK] [NOMOR REKENING]  *  SELAMAT DATANG DI MASJID DARUSSALAM AL-AMIN</textarea></label>
-  <label>Durasi satu putaran (detik, makin kecil makin cepat)<input type="range" min="10" max="60" value="30" oninput="track.style.animationDuration=this.value+'s'"></label>
-  <label>Logo sendiri<input type="file" accept="image/*" onchange="upload(this.files[0])"></label>
-  <label><input type="checkbox" data-el="logo" checked> Logo channel</label>
-  <label><input type="checkbox" data-el="title" checked> Judul siaran</label>
-  <label><input type="checkbox" data-el="ticker" checked> Running text</label>
-  <label><input type="checkbox" data-el="mark"> Watermark kanan bawah</label>
+  <nav class="tabs">
+    <button data-tab="sumber" class="on">Sumber</button><button data-tab="teks">Teks</button><button data-tab="kamera">Kamera</button>
+  </nav>
+  <section class="tab on" id="sumber">
+    <div class="add">
+      <label>+ Gambar / GIF<input type="file" accept="image/*" hidden onchange="addImage(this.files[0]);this.value=''"></label>
+      <button onclick="addText()">+ Teks</button>
+    </div>
+    <div id="editor"></div>
+    <div id="list"></div>
+    <div hidden>
+      <input type="checkbox" data-el="logo" checked><input type="checkbox" data-el="title" checked><input type="checkbox" data-el="social" checked><input type="checkbox" data-el="ticker" checked><input type="checkbox" data-el="mark">
+    </div>
+  </section>
+  <section class="tab" id="teks">
+    <label>Nama channel<input data-to="name" value="Darussalam Al-Amin"></label>
+    <label>Website<input data-to="web" value="www.masjiddarussalam-alamin.web.id"></label>
+    <label>Judul siaran<input data-to="title" value="Rangkaian Sholat Jum'at"></label>
+    <label>Sosial media<input data-to="handle" value="@akunmasjid"></label>
+    <label>Running text<textarea id="text" rows="4">INFAQ &amp; SHODAQOH DAPAT DISALURKAN MELALUI REKENING [NAMA BANK] [NOMOR REKENING]  *  SELAMAT DATANG DI MASJID DARUSSALAM AL-AMIN</textarea></label>
+    <label>Durasi satu putaran (makin kecil makin cepat)<input type="range" id="speed" min="10" max="60" value="30" oninput="track.style.animationDuration=this.value+'s'"></label>
+    <label>Logo di dalam lingkaran<input type="file" accept="image/*" onchange="upload(this.files[0])"></label>
+  </section>
+  <section class="tab" id="kamera">
+    <button onclick="toggleCam()" id="camBtn">Aktifkan kamera</button>
+    <button onclick="facing=facing=='user'?'environment':'user';if(stream)startCam()">Ganti lensa</button>
+    <button onclick="shot()">Simpan screenshot</button>
+    <button onclick="resetAll()">Kembalikan posisi overlay</button>
+  </section>
 </aside>
 
 <script>
 const $=id=>document.getElementById(id);
 const [stage,cam,ov,track,panel,text]=['stage','cam','ov','track','panel','text'].map($);
-let stream=null,facing='environment',zoom=1,seq=0;
+let stream=null,facing='environment',zoom=1;
 let docOpen=false,dz=1,px=0,py=0,pdf=null,page=1,busy=false,pinch=0,start=1,last=null;
 
 const fit=()=>{
@@ -138,7 +210,6 @@ function setZoom(z){
     px=W-(W-px)*n/dz;py=H-(H-py)*n/dz;dz=n;moveDoc();
   }else{
     zoom=Math.min(4,Math.max(1,z));cam.style.transform=`scale(${zoom})`;
-    if(document.body.classList.contains('live'))Android.zoom(zoom);
   }
   $('zoomLabel').textContent=+(docOpen?dz:zoom).toFixed(2)+'×';
 }
@@ -147,7 +218,7 @@ const mark=$('img').cloneNode();mark.removeAttribute('id');mark.style.width='100
 function place(){$('logo').style.width=Math.max(...['name','web'].map(id=>$(id).offsetLeft+$(id).offsetWidth))+'px'}
 place();document.fonts.ready.then(place);
 document.querySelectorAll('[data-to]').forEach(i=>i.oninput=()=>{$(i.dataset.to).textContent=i.value;place()});
-document.querySelectorAll('[data-el]').forEach(c=>c.onchange=()=>$(c.dataset.el).style.display=c.checked?'block':'none');
+document.querySelectorAll('[data-el]').forEach(c=>c.onchange=()=>$(c.dataset.el).style.display=c.checked?(c.dataset.el=='social'?'flex':'block'):'none');
 
 function ticker(){track.textContent=((text.value.trim()||'SELAMAT DATANG')+'  *  ').repeat(2)}
 text.oninput=ticker;ticker();
@@ -155,41 +226,25 @@ text.oninput=ticker;ticker();
 function upload(f){
   if(!f)return;
   const r=new FileReader();
-  r.onload=()=>{$('img').src=r.result};
+  r.onload=()=>{$('img').src=mark.src=r.result;put('img',r.result)};
   r.readAsDataURL(f);
 }
 
 function stopCam(){
-  seq++;
   stream?.getTracks().forEach(t=>t.stop());stream=null;
-  cam.srcObject=null;cam.style.display='none';
-  $('camBtn').textContent='Aktifkan kamera';
+  cam.style.display='none';$('camBtn').textContent='Aktifkan kamera';
 }
 async function startCam(){
-  stopCam();const id=seq;
+  stopCam();
   try{
-    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}});
-    if(id!==seq)return s.getTracks().forEach(t=>t.stop());
-    stream=s;cam.srcObject=s;cam.style.display='block';$('camBtn').textContent='Matikan kamera';
-  }catch(e){if(id===seq)$('camBtn').textContent='Kamera tidak bisa diakses, coba lagi'}
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}});
+    cam.srcObject=stream;cam.style.display='block';$('camBtn').textContent='Matikan kamera';
+  }catch(e){$('camBtn').textContent='Kamera tidak bisa diakses, coba lagi'}
 }
 function toggleCam(){stream?stopCam():startCam()}
 
-// Mirror seluruh tampilan siaran ke TV
-function mirrorTV(){
-  panel.classList.remove('open');
-  if(docOpen)closeDoc();
-  if(!stream)startCam();
-  if(window.Android){document.body.classList.add('clean');Android.mirror()}
-  else alert('Di Chrome: menu ⋮ > Transmisikan (Cast), lalu pilih TV. Di HP: aktifkan "Transmisi layar" / "Smart View".');
-}
-// Nyalakan lagi kamera bila terputus saat aplikasi ditinggal
-document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden&&stream&&stream.getVideoTracks()[0].readyState=='ended')startCam();
-});
-
 const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
-addEventListener('touchstart',e=>{if(e.touches.length==2){pinch=gap(e.touches);start=docOpen?dz:zoom}});
+addEventListener('touchstart',e=>{if(e.touches.length==2&&!sel){pinch=gap(e.touches);start=docOpen?dz:zoom}});
 addEventListener('touchmove',e=>{if(pinch&&e.touches.length==2){e.preventDefault();setZoom(start*gap(e.touches)/pinch)}},{passive:false});
 addEventListener('touchend',e=>{if(e.touches.length<2)pinch=0});
 stage.addEventListener('touchstart',e=>last=e.touches.length==1?e.touches[0]:null);
@@ -206,7 +261,7 @@ async function full(){
     if(!docOpen)await screen.orientation.lock('landscape');
   }catch(e){}
 }
-stage.onclick=()=>{if(document.body.classList.contains('live'))return;if(panel.classList.contains('open'))panel.classList.remove('open');else document.body.classList.toggle('clean')};
+stage.onclick=e=>{if(e.target.closest('.mv'))return;if(moved){moved=false;return}if(sel)select(null);else if(panel.classList.contains('open'))panel.classList.remove('open');else document.body.classList.toggle('clean')};
 document.addEventListener('fullscreenchange',()=>setTimeout(fit,200));
 
 function top1(){dz=1;px=py=0;moveDoc();$('zoomLabel').textContent='1×'}
@@ -272,23 +327,204 @@ async function autoCam(){
 }
 autoCam();
 
-// Live YouTube (dikirim oleh bagian Android)
-try{$('delay').value=localStorage.delay||''}catch(e){}
-$('delay').onchange=e=>{try{localStorage.delay=e.target.value}catch(x){}};
-try{$('ytkey').value=localStorage.ytkey||''}catch(e){}
-$('ytkey').onchange=e=>{try{localStorage.ytkey=e.target.value.trim()}catch(x){}};
-function goLive(){
-  if(!window.Android)return alert('Live YouTube hanya bisa dari aplikasi Android (APK).');
-  const key=$('ytkey').value.trim();
-  if(!key){panel.classList.add('open');$('ytkey').focus();return}
-  if(docOpen)closeDoc();
-  Android.live(key,facing,!!$('delay').value);
+// ---- Geser, ubah ukuran, dan overlay tambahan ----
+let sel=null,moved=false;
+function put(k,v){try{localStorage.setItem('overlay:'+k,v);return true}catch(e){return false}}
+function get(k){try{return localStorage.getItem('overlay:'+k)}catch(e){return null}}
+function load(k,d){try{return JSON.parse(get(k))||d}catch(e){return d}}
+const pos=load('pos',{});let items=load('items',[]);
+// Rapikan data dari versi lama (baris l1/l2, tanpa id) agar tidak membuat error
+items=(Array.isArray(items)?items:[]).filter(Boolean).map((it,n)=>({
+  ...it,
+  id:it.id||'o'+Date.now()+n,
+  off:it.off||it.on===false,
+  ...(it.src?{w:it.w||400}:{text:it.text??([it.l1,it.l2].filter(Boolean).join('\n')||'Teks'),color:it.color||'#ffffff',bg:it.bg||'#17265a'})
+}));
+function store(){
+  if(!(put('pos',JSON.stringify(pos))&&put('items',JSON.stringify(items))))alert('Penyimpanan penuh. Hapus beberapa overlay gambar agar perubahan tersimpan.');
 }
-function liveMode(on){
-  panel.classList.remove('open');
-  document.body.classList.toggle('live',on);document.body.classList.toggle('clean',on);
-  if(on)stopCam();else startCam();
+const at=id=>pos[id]||(pos[id]={x:0,y:0,s:1});
+function draw(e){
+  const p=pos[e.id];
+  e.style.transform=p?`translate(${p.x}px,${p.y}px) scale(${p.s})`:'';
+  e.style.zIndex=p?.z||'';
 }
+function select(e){
+  sel?.classList.remove('sel');sel=e;e?.classList.add('sel');
+  $('tools').classList.toggle('on',!!e);$('editor').textContent='';
+}
+function resize(s){at(sel.id).s=Math.min(8,Math.max(.2,s));draw(sel)}
+
+const pts=new Map();let drag=null;
+const dist=()=>{const [a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+stage.addEventListener('pointerdown',e=>{
+  if(document.body.classList.contains('clean')||docOpen)return;
+  if(e.isPrimary){pts.clear();moved=false}
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const m=e.target.closest('.mv');
+  if(pts.size==1&&m){select(m);drag={id:e.pointerId}}
+  if(pts.size==2&&sel)drag={d:dist(),s:at(sel.id).s};
+});
+addEventListener('pointermove',e=>{
+  const p=pts.get(e.pointerId);if(!p||!drag||!sel)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  // abaikan getaran kecil saat hanya mengetuk
+  if(!moved&&!drag.d&&Math.hypot(dx,dy)<6)return;
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=true;
+  if(drag.d){if(pts.size==2)resize(drag.s*dist()/drag.d)}
+  else if(drag.id==e.pointerId){
+    const k=ov.getBoundingClientRect().width/ov.offsetWidth,q=at(sel.id);
+    q.x+=dx/k;q.y+=dy/k;draw(sel);
+  }
+});
+const end=e=>{if(!pts.delete(e.pointerId))return;drag=null;if(moved)store()};
+addEventListener('pointerup',end);addEventListener('pointercancel',end);
+
+function node(it){
+  const e=document.createElement('div');e.id=it.id;e.className='item mv';
+  if(it.src){
+    const i=new Image();i.src=it.src;i.alt='';i.draggable=false;i.style.width=it.w+'px';e.append(i);
+  }else{
+    e.classList.add('tx');e.textContent=it.text;
+    e.style.color=it.color;e.style.background=it.plain?'none':it.bg;
+  }
+  if(it.off)e.style.display='none';
+  ov.append(e);draw(e);return e;
+}
+function redraw(it){$(it.id).remove();select(node(it));store()}
+function add(it){
+  it.id='o'+Date.now();items.push(it);select(node(it));store();renderList();panel.classList.remove('open');
+}
+function addImage(f){
+  if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    const i=new Image();
+    i.onload=()=>{
+      let src=r.result;const k=Math.min(1,1920/Math.max(i.width,i.height));
+      // perkecil foto besar; GIF dibiarkan agar tetap bergerak
+      if(f.type!='image/gif'&&(k<1||src.length>1e6)){
+        const c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;
+        c.getContext('2d').drawImage(i,0,0,c.width,c.height);src=c.toDataURL('image/png');
+      }
+      // gambar 16:9 besar (bingkai penuh) langsung selayar
+      const full=i.width>=1280&&Math.abs(i.width/i.height-16/9)<.02;
+      add({src,w:full?1920:Math.min(400,i.width)});
+    };
+    i.onerror=()=>alert('Gambar tidak bisa dibuka');
+    i.src=r.result;
+  };
+  r.readAsDataURL(f);
+}
+function addText(){add({text:'Nama Ustadz\nKeterangan',color:'#ffffff',bg:'#17265a'});edit()}
+
+function edit(){
+  if(!sel)return;
+  panel.classList.add('open');
+  const it=items.find(i=>i.id==sel.id);
+  if(!it){ // overlay bawaan: arahkan ke isiannya
+    const to={logo:'[data-to=name]',title:'[data-to=title]',social:'[data-to=handle]',ticker:'#text'}[sel.id];
+    tab(to?'teks':'sumber');if(to)panel.querySelector(to).focus();return;
+  }
+  tab('sumber');const box=$('editor');box.textContent='';
+  const field=(label,input)=>{const l=document.createElement('label');l.append(label,input);box.append(l);return input};
+  const make=(tag,props)=>Object.assign(document.createElement(tag),props);
+  if(it.src){
+    field('Ganti gambar',make('input',{type:'file',accept:'image/*'})).onchange=e=>{
+      const f=e.target.files[0];if(!f)return;
+      const r=new FileReader();r.onload=()=>{it.src=r.result;redraw(it);edit()};r.readAsDataURL(f);
+    };
+  }else{
+    const change=(input,key,prop='value')=>input.oninput=()=>{
+      it[key]=input[prop];const e=$(it.id);
+      e.textContent=it.text;e.style.color=it.color;e.style.background=it.plain?'none':it.bg;store();
+    };
+    change(field('Teks',make('textarea',{rows:3,value:it.text})),'text');
+    change(field('Warna teks',make('input',{type:'color',value:it.color})),'color');
+    change(field('Warna latar',make('input',{type:'color',value:it.bg})),'bg');
+    change(field('Tanpa latar ',make('input',{type:'checkbox',checked:!!it.plain})),'plain','checked');
+  }
+  panel.scrollTop=0;
+}
+$('tEdit').onclick=edit;
+$('tMin').onclick=()=>{resize(at(sel.id).s/1.1);store()};
+$('tPlus').onclick=()=>{resize(at(sel.id).s*1.1);store()};
+$('tFront').onclick=()=>{at(sel.id).z=Math.max(5,...Object.values(pos).map(p=>p.z||0))+1;draw(sel);store()};
+$('tReset').onclick=()=>{delete pos[sel.id];draw(sel);store()};
+// Hapus tanpa confirm(): kotak dialog bisa diblokir, jadi cukup ketuk dua kali
+function twice(btn,label,action){
+  let t=0;
+  btn.textContent=label;
+  btn.onclick=()=>{
+    if(t){clearTimeout(t);t=0;btn.textContent=label;action();return}
+    btn.textContent='Yakin?';t=setTimeout(()=>{t=0;btn.textContent=label},3000);
+  };
+}
+const builtin={logo:'Logo channel',title:'Judul siaran',social:'Sosial media',ticker:'Running text',mark:'Watermark'};
+function toggle(id,on){
+  const box=panel.querySelector(`[data-el=${id}]`);
+  box.checked=on;box.dispatchEvent(new Event('change'));renderList();
+}
+function remove(id){
+  if(sel?.id==id)select(null);
+  if(builtin[id])return toggle(id,false);
+  items=items.filter(i=>i.id!=id);delete pos[id];$(id).remove();store();renderList();
+}
+function renderList(){
+  $('list').textContent='';
+  const row=(name,id,shown,flip)=>{
+    const d=document.createElement('div'),sw=document.createElement('input'),t=document.createElement('span');
+    sw.type='checkbox';sw.checked=shown;sw.ariaLabel='Tampilkan '+name;sw.onchange=()=>flip(sw.checked);
+    t.textContent=name;t.onclick=()=>{if(sw.checked)select($(id))};
+    d.append(sw,t);$('list').append(d);
+    return d;
+  };
+  for(const id in builtin)row(builtin[id],id,panel.querySelector(`[data-el=${id}]`).checked,on=>toggle(id,on));
+  items.forEach((it,n)=>{
+    const d=row(it.src?`Gambar ${n+1}`:it.text.split('\n')[0]||`Teks ${n+1}`,it.id,!it.off,on=>{
+      it.off=!on;$(it.id).style.display=on?'':'none';if(!on&&sel?.id==it.id)select(null);store();
+    });
+    const b=document.createElement('button');twice(b,'Hapus',()=>remove(it.id));d.append(b);
+  });
+}
+twice($('tDel'),'Hapus',()=>sel&&remove(sel.id));
+panel.addEventListener('input',e=>{if(e.target.closest('#editor,#teks'))renderList()});
+function tab(n){
+  panel.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==n));
+  panel.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab==n));
+}
+panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+function resetAll(){
+  for(const id in pos){delete pos[id];if($(id))draw($(id))}
+  store();
+}
+
+// Simpan isian pengaturan bawaan
+panel.querySelectorAll('[data-to],[data-el],#text,[type=range]').forEach(i=>{
+  const k=i.dataset.to||(i.dataset.el?'el-'+i.dataset.el:i.id||'speed'),box=i.type=='checkbox',v=get(k);
+  if(v!==null){
+    if(box)i.checked=v=='1';else i.value=v;
+    (box?i.onchange:i.oninput)?.call(i);
+  }
+  i.addEventListener(box?'change':'input',()=>put(k,box?(i.checked?'1':'0'):i.value));
+});
+if(get('img'))$('img').src=mark.src=get('img');
+$('img').addEventListener('load',place);
+['logo','title','social','ticker','mark'].forEach(id=>{$(id).classList.add('mv');draw($(id))});
+items.forEach(node);
+renderList();
+// Beri tahu aplikasi Android area mana yang disiarkan
+setInterval(()=>{
+  if(!window.Siaran)return;
+  const r=stage.getBoundingClientRect(),d=devicePixelRatio;
+  Siaran.rect(r.left*d,r.top*d,r.width*d,r.height*d);
+},500);
+const icon=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const icons={'Buka PDF/gambar':['Dokumen','M6 3h8l4 4v14H6zM14 3v4h4'],'◀ Halaman':['Sebelum','M15 5l-7 7 7 7'],'Halaman ▶':['Lanjut','M9 5l7 7-7 7'],'Tutup dokumen':['Tutup','M6 6l12 12M18 6L6 18'],'Layar penuh':['Penuh','M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'],'Pengaturan':['Studio','M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6'],'Preview bersih':['Kunci','M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3']};
+document.querySelectorAll('.bar>*').forEach(b=>{
+  const n=b.firstChild,m=n&&icons[n.textContent.trim()];if(!m)return;
+  n.remove();b.insertAdjacentHTML('afterbegin',icon(m[1])+'<span>'+m[0]+'</span>');
+});
 </script>
 </body>
 </html>
