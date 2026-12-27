@@ -5,9 +5,6 @@ import android.app.*;
 import android.content.*;
 import android.content.res.Configuration;
 import android.graphics.*;
-import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
-import android.media.MediaFormat;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.*;
@@ -17,8 +14,6 @@ import android.widget.*;
 import androidx.webkit.WebViewAssetLoader;
 import java.io.*;
 import java.net.*;
-import java.nio.ByteBuffer;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Collections;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -36,23 +31,6 @@ public class MainActivity extends Activity {
   private volatile DatagramSocket finder;
   private WifiManager.MulticastLock multicast;
   private String shownAddress = "";
-  private final CopyOnWriteArrayList<Viewer> tvs = new CopyOnWriteArrayList<>();
-  private volatile int browsers;
-  private volatile boolean wantKey;
-  private MediaCodec encoder;        // hanya dipakai di thread "frame"
-  private Surface input;
-  private byte[] config = new byte[0];
-  private int encodedW, encodedH;
-
-  private static class Viewer {
-    final BlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(30);
-    volatile boolean waiting = true;  // mulai dari gambar kunci
-  }
-
-  private static class Frame {
-    final int w, h; final byte[] data;
-    Frame(int w, int h, byte[] data) { this.w = w; this.h = h; this.data = data; }
-  }
   private ValueCallback<Uri[]> picker;
   private WebView web;
   private WifiManager.WifiLock lock;
@@ -149,8 +127,7 @@ public class MainActivity extends Activity {
     if (viewers == 0 || r == null || r.width() < 2 || r.height() < 2) { ui.postDelayed(this::capture, 300); return; }
     // paling banyak dua gambar diproses bersamaan
     if (busy.get() >= 2) { ui.postDelayed(this::capture, 5); return; }
-    // ukuran kelipatan 16 agar aman untuk encoder video
-    int w = Math.max(16, Math.min(960, r.width()) & ~15), h = Math.max(16, (w * r.height() / r.width()) & ~15);
+    int w = Math.min(960, r.width()), h = Math.max(1, w * r.height() / r.width());
     Bitmap old = spare.poll();
     final Bitmap bmp = old != null && old.getWidth() == w && old.getHeight() == h
         ? old : Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -158,12 +135,9 @@ public class MainActivity extends Activity {
     try {
       PixelCopy.request(getWindow(), r, bmp, result -> {
         if (result == PixelCopy.SUCCESS) {
-          if (!tvs.isEmpty()) encode(bmp);
-          if (browsers > 0) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 17);
-            bmp.compress(Bitmap.CompressFormat.JPEG, 60, out);
-            synchronized (fresh) { frame = out.toByteArray(); fresh.notifyAll(); }
-          }
+          ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 17);
+          bmp.compress(Bitmap.CompressFormat.JPEG, 60, out);
+          synchronized (fresh) { frame = out.toByteArray(); fresh.notifyAll(); }
         }
         spare.offer(bmp);
         busy.decrementAndGet();
@@ -175,95 +149,7 @@ public class MainActivity extends Activity {
     }
   }
 
-  private void encode(Bitmap bmp) {
-    try {
-      if (encoder == null || encodedW != bmp.getWidth() || encodedH != bmp.getHeight()) {
-        stopEncoder();
-        encodedW = bmp.getWidth();
-        encodedH = bmp.getHeight();
-        MediaFormat f = MediaFormat.createVideoFormat("video/avc", encodedW, encodedH);
-        f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-        f.setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000);
-        f.setInteger(MediaFormat.KEY_FRAME_RATE, 1000 / FRAME_MS);
-        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
-        encoder = MediaCodec.createEncoderByType("video/avc");
-        encoder.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        input = encoder.createInputSurface();
-        encoder.start();
-      }
-      if (wantKey) {
-        wantKey = false;
-        Bundle key = new Bundle();
-        key.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
-        encoder.setParameters(key);
-      }
-      Canvas c = input.lockHardwareCanvas();
-      c.drawBitmap(bmp, 0, 0, null);
-      input.unlockCanvasAndPost(c);
-      MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-      int i = encoder.dequeueOutputBuffer(info, 10_000);
-      while (i != MediaCodec.INFO_TRY_AGAIN_LATER) {
-        if (i >= 0) {
-          ByteBuffer b = encoder.getOutputBuffer(i);
-          byte[] data = new byte[info.size];
-          b.position(info.offset);
-          b.get(data);
-          if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) config = data;
-          else publish(data, (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0);
-          encoder.releaseOutputBuffer(i, false);
-        }
-        i = encoder.dequeueOutputBuffer(info, 0);
-      }
-    } catch (Exception e) {
-      stopEncoder();
-    }
-  }
-
-  private void publish(byte[] data, boolean key) {
-    int head = key ? config.length : 0;
-    ByteBuffer packet = ByteBuffer.allocate(12 + head + data.length);
-    packet.putInt(encodedW).putInt(encodedH).putInt(head + data.length);
-    if (key) packet.put(config);
-    packet.put(data);
-    for (Viewer v : tvs) {
-      if (v.waiting && !key) continue;
-      v.waiting = false;
-      if (!v.queue.offer(packet.array())) { // TV tertinggal: ulang dari gambar kunci
-        v.queue.clear();
-        v.waiting = true;
-        wantKey = true;
-      }
-    }
-  }
-
-  private void stopEncoder() {
-    try { if (encoder != null) encoder.release(); } catch (Exception e) { /* sudah berhenti */ }
-    if (input != null) input.release();
-    encoder = null;
-    input = null;
-  }
-
-  private void video(OutputStream out) throws IOException {
-    Viewer v = new Viewer();
-    synchronized (this) { viewers++; }
-    tvs.add(v);
-    wantKey = true;
-    try {
-      out.write("HTTP/1.1 200 OK\r\nContent-Type: video/h264\r\nConnection: close\r\n\r\n".getBytes());
-      out.flush();
-      while (alive) {
-        byte[] packet = v.queue.poll(1, TimeUnit.SECONDS);
-        out.write(packet != null ? packet : new byte[12]); // 12 nol = tanda masih hidup
-        out.flush();
-      }
-    } catch (InterruptedException e) {
-      // aplikasi ditutup
-    } finally {
-      tvs.remove(v);
-      synchronized (this) { viewers--; }
-    }
-  }
-
+  // Jawab TV yang sedang mencari HP
   private void answer() {
     while (alive) {
       try (DatagramSocket s = new DatagramSocket(null)) {
@@ -316,8 +202,7 @@ public class MainActivity extends Activity {
       // batasi antrean kirim agar tunda tidak menumpuk saat Wi-Fi lambat
       c.setSendBufferSize(128 * 1024);
       OutputStream out = new BufferedOutputStream(c.getOutputStream(), 1 << 16);
-      if (first.startsWith("GET /video")) video(out);
-      else if (first.startsWith("GET /stream")) stream(out);
+      if (first.startsWith("GET /stream")) stream(out);
       else {
         String page = "<meta name=viewport content='width=device-width'><body style='margin:0;background:#000'>"
             + "<img src=/stream style='width:100vw;height:100vh;object-fit:contain'>"
@@ -330,7 +215,7 @@ public class MainActivity extends Activity {
   }
 
   private void stream(OutputStream out) throws IOException {
-    synchronized (this) { viewers++; browsers++; }
+    synchronized (this) { viewers++; }
     try {
       out.write("HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nContent-Type: multipart/x-mixed-replace; boundary=f\r\n\r\n".getBytes());
       byte[] last = null;
@@ -353,7 +238,7 @@ public class MainActivity extends Activity {
           sent = System.currentTimeMillis();
         }
       }
-    } finally { synchronized (this) { viewers--; browsers--; } }
+    } finally { synchronized (this) { viewers--; } }
   }
 
   private String address() {
@@ -374,14 +259,14 @@ public class MainActivity extends Activity {
   }
 
   // ---------- TV / PID: hanya menampilkan, tanpa WebView supaya ringan ----------
-  private SurfaceView view;
-  private FrameLayout box;
+  private ImageView view;
   private TextView status;
 
   private void screen() {
-    box = new FrameLayout(this);
+    FrameLayout box = new FrameLayout(this);
     box.setBackgroundColor(Color.BLACK);
-    view = new SurfaceView(this);
+    view = new ImageView(this);
+    view.setScaleType(ImageView.ScaleType.FIT_CENTER);
     status = new TextView(this);
     status.setTextColor(Color.WHITE);
     status.setTextSize(20);
@@ -400,8 +285,10 @@ public class MainActivity extends Activity {
 
   // Terima gambar terus-menerus. Bila putus, cari HP lagi walau IP-nya berubah
   private void watch(String ip) {
+    BlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(3);
+    new Thread(() -> play(queue)).start();
     while (alive) {
-      if (!ip.isEmpty() && view.getHolder().getSurface().isValid()) receive(ip);
+      if (!ip.isEmpty()) receive(ip, queue);
       if (!alive) break;
       say("Mencari HP ...\nTekan OK atau Back untuk isi alamat manual");
       String found = discover();
@@ -413,92 +300,67 @@ public class MainActivity extends Activity {
     }
   }
 
-  private void receive(String ip) {
+  private void receive(String ip, BlockingQueue<byte[]> queue) {
     HttpURLConnection link = null;
-    Thread player = null;
-    BlockingQueue<Frame> queue = new ArrayBlockingQueue<>(40);
     try {
       say("Menyambungkan ke " + ip + " ...");
-      link = (HttpURLConnection) new URL("http://" + ip + ":" + PORT + "/video").openConnection();
+      link = (HttpURLConnection) new URL("http://" + ip + ":" + PORT + "/stream").openConnection();
       link.setConnectTimeout(3000);
       link.setReadTimeout(6000);
       DataInputStream in = new DataInputStream(new BufferedInputStream(link.getInputStream(), 1 << 16));
       say("Tersambung, menunggu gambar dari HP");
-      player = new Thread(() -> play(queue));
-      player.start();
-      while (alive && player.isAlive()) {
-        int w = in.readInt(), h = in.readInt(), length = in.readInt();
-        if (length == 0) continue;
-        if (length < 0 || length > 4_000_000) throw new IOException("data rusak");
-        byte[] data = new byte[length];
+      while (alive) {
+        byte[] data = new byte[header(in)];
         in.readFully(data);
-        // video tidak boleh dibuang di tengah, jadi tunggu sampai ada tempat
-        Frame f = new Frame(w, h, data);
-        while (alive && player.isAlive() && !queue.offer(f, 200, TimeUnit.MILLISECONDS)) { }
+        // penyangga penuh: buang gambar paling lama
+        while (!queue.offer(data)) queue.poll();
       }
     } catch (Exception | OutOfMemoryError e) {
       SystemClock.sleep(500);
     } finally {
-      if (player != null) {
-        player.interrupt();
-        try { player.join(2000); } catch (InterruptedException e) { /* lanjut */ }
-      }
       if (link != null) link.disconnect();
     }
   }
 
-  // Putar dengan jarak waktu rata, cadangan 0,2 detik untuk menutupi Wi-Fi yang tersendat
-  private void play(BlockingQueue<Frame> queue) {
-    MediaCodec decoder = null;
-    MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-    int w = 0, h = 0;
-    long due = 0, count = 0;
-    try {
-      while (alive) {
-        Frame f = queue.take();
-        if (decoder == null) {
-          w = f.w;
-          h = f.h;
-          fit(w, h);
-          MediaFormat format = MediaFormat.createVideoFormat("video/avc", w, h);
-          format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1 << 20);
-          decoder = MediaCodec.createDecoderByType("video/avc");
-          decoder.configure(format, view.getHolder().getSurface(), null, 0);
-          decoder.start();
-          say("");
-        } else if (f.w != w || f.h != h) return; // ukuran berubah: sambung ulang
-
-        long now = SystemClock.uptimeMillis();
-        if (now - due > 300) due = now + 200;
-        else if (due < now) due = now;
-        SystemClock.sleep(Math.max(0, due - now));
-        due += queue.size() > 6 ? FRAME_MS - 8 : FRAME_MS;
-
-        int i = decoder.dequeueInputBuffer(500_000);
-        if (i < 0) return;
-        ByteBuffer b = decoder.getInputBuffer(i);
-        b.clear();
-        b.put(f.data);
-        decoder.queueInputBuffer(i, 0, f.data.length, count++ * FRAME_MS * 1000, 0);
-        int o = decoder.dequeueOutputBuffer(info, 10_000);
-        while (o != MediaCodec.INFO_TRY_AGAIN_LATER) {
-          if (o >= 0) decoder.releaseOutputBuffer(o, true);
-          o = decoder.dequeueOutputBuffer(info, 0);
+  // Tampilkan gambar dengan jarak waktu rata agar gerakan tidak patah
+  private void play(BlockingQueue<byte[]> queue) {
+    Bitmap[] buffers = new Bitmap[3];
+    Semaphore free = new Semaphore(1);
+    int next = 0;
+    long due = 0;
+    while (alive) {
+      try {
+        byte[] data = queue.poll(500, TimeUnit.MILLISECONDS);
+        if (data == null || !free.tryAcquire(1, TimeUnit.SECONDS)) continue;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inMutable = true;
+        o.inPreferredConfig = Bitmap.Config.ARGB_8888; // gradasi warna lebih halus
+        o.inBitmap = buffers[next];
+        Bitmap bmp;
+        try {
+          bmp = BitmapFactory.decodeByteArray(data, 0, data.length, o);
+        } catch (IllegalArgumentException e) { // ukuran gambar berubah
+          o.inBitmap = null;
+          bmp = BitmapFactory.decodeByteArray(data, 0, data.length, o);
         }
+        if (bmp == null) { free.release(); continue; }
+        buffers[next] = bmp;
+        next = (next + 1) % buffers.length;
+        long now = SystemClock.uptimeMillis();
+        if (now - due > 300) due = now + 80; // cadangan kecil setelah jeda
+        else if (due < now) due = now;
+        final Bitmap shown = bmp;
+        ui.postAtTime(() -> {
+          if (alive) { view.setImageBitmap(shown); status.setText(""); }
+          free.release();
+        }, due);
+        due += queue.isEmpty() ? FRAME_MS : FRAME_MS - 7; // kejar bila menumpuk
+      } catch (InterruptedException e) {
+        return;
+      } catch (OutOfMemoryError e) {
+        free.release();
       }
-    } catch (Exception | OutOfMemoryError e) {
-      // sambung ulang dari receive()
-    } finally {
-      if (decoder != null) decoder.release();
     }
-  }
-
-  // Jaga perbandingan gambar agar tidak gepeng
-  private void fit(int w, int h) {
-    ui.post(() -> {
-      float scale = Math.min((float) box.getWidth() / w, (float) box.getHeight() / h);
-      view.setLayoutParams(new FrameLayout.LayoutParams((int) (w * scale), (int) (h * scale), Gravity.CENTER));
-    });
   }
 
   // Tanya seluruh jaringan Wi-Fi: di mana HP-nya?
@@ -518,6 +380,19 @@ public class MainActivity extends Activity {
       if (new String(p.getData(), 0, p.getLength()).equals("ADA ALAMIN")) return p.getAddress().getHostAddress();
     } catch (IOException e) { /* belum ditemukan */ }
     return null;
+  }
+
+  private int header(DataInputStream in) throws IOException {
+    int length = 0;
+    while (true) {
+      String line = in.readLine();
+      if (line == null) throw new EOFException();
+      if (line.startsWith("Content-Length:")) length = Integer.parseInt(line.substring(15).trim());
+      else if (line.isEmpty() && length > 0) {
+        if (length > 4_000_000) throw new IOException("terlalu besar");
+        return length;
+      }
+    }
   }
 
   private void ask() {
@@ -547,10 +422,7 @@ public class MainActivity extends Activity {
     try { if (server != null) server.close(); } catch (IOException e) { /* sudah tertutup */ }
     if (finder != null) finder.close();
     if (multicast != null && multicast.isHeld()) multicast.release();
-    if (worker != null) {
-      new Handler(worker.getLooper()).post(this::stopEncoder);
-      worker.quitSafely();
-    }
+    if (worker != null) worker.quitSafely();
     if (web != null) web.destroy();
     if (lock != null && lock.isHeld()) lock.release();
     super.onDestroy();
